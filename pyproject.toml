@@ -23,7 +23,7 @@ classifiers = [
 ]
 dependencies = [
   "icalendar>=7",
-  "mcp[cli]>=1.20,<2",
+  "mcp[cli]>=1.23,<2",
   "niquests>=3",
 ]
 optional-dependencies.dev = [
@@ -96,7 +96,6 @@ lint.extend-ignore = [
 ]
 lint.extend-per-file-ignores."scripts/**/*.py" = [ "S314", "T201" ]
 lint.extend-per-file-ignores."src/nc_mcp_server/client.py" = [ "S314" ]
-lint.extend-per-file-ignores."src/nc_mcp_server/config.py" = [ "S104" ]
 lint.extend-per-file-ignores."tests/**/*.py" = [ "E402", "S", "UP" ]
 
 [tool.isort]

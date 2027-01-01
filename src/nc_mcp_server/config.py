@@ -18,8 +18,10 @@ class Config:
 
     Optional:
         NEXTCLOUD_MCP_PERMISSIONS: Permission level — 'read' (default), 'write', or 'destructive'
-        NEXTCLOUD_MCP_HOST: Host to bind HTTP server (default: 0.0.0.0)
+        NEXTCLOUD_MCP_HOST: Host to bind HTTP server (default: 127.0.0.1). With --transport http, any
+            other than 127.0.0.1, localhost and ::1 needs NEXTCLOUD_MCP_HTTP_TOKEN.
         NEXTCLOUD_MCP_PORT: Port for HTTP server (default: 8100)
+        NEXTCLOUD_MCP_HTTP_TOKEN: Token that HTTP clients must send as 'Authorization: Bearer <token>'
         NEXTCLOUD_MCP_RETRY_MAX: Max retries on 429/503 (default: 3, 0 to disable)
         NEXTCLOUD_MCP_APP_PASSWORD: Set to 'true' when using an app password to skip session caching
         NEXTCLOUD_MCP_UPLOAD_ROOT: Absolute path to a local directory. When set, enables the
@@ -31,11 +33,12 @@ class Config:
     user: str = field(default="")
     password: str = field(default="")
     permission_level: PermissionLevel = field(default=PermissionLevel.READ)
-    host: str = field(default="0.0.0.0")
+    host: str = field(default="127.0.0.1")
     port: int = field(default=8100)
     retry_max: int = field(default=3)
     is_app_password: bool = field(default=False)
     upload_root: str = field(default="")
+    http_token: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -51,7 +54,7 @@ class Config:
             valid = ", ".join(p.value for p in PermissionLevel)
             raise ValueError(f"Invalid NEXTCLOUD_MCP_PERMISSIONS='{perm_str}'. Valid values: {valid}") from None
 
-        host = os.environ.get("NEXTCLOUD_MCP_HOST", "0.0.0.0")
+        host = os.environ.get("NEXTCLOUD_MCP_HOST", "127.0.0.1").strip()
         port = int(os.environ.get("NEXTCLOUD_MCP_PORT", "8100"))
         retry_raw = os.environ.get("NEXTCLOUD_MCP_RETRY_MAX", "3")
         try:
@@ -88,6 +91,7 @@ class Config:
             retry_max=max(0, retry_max),
             is_app_password=is_app_password,
             upload_root=upload_root,
+            http_token=os.environ.get("NEXTCLOUD_MCP_HTTP_TOKEN", "").strip(),
         )
 
     def validate(self) -> None:

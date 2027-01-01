@@ -56,6 +56,7 @@ ROWS: dict[str, list[str]] = {
     "Circles": ["integration/test_circles.py", "test_circles.py"],
     "Cospend": ["integration/test_cospend.py"],
     "Flow": ["integration/test_flows.py", "test_flows.py"],
+    "HTTP Access": ["test_http_app.py"],
 }
 
 

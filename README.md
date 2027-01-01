@@ -112,6 +112,11 @@ export NEXTCLOUD_MCP_RETRY_MAX=3       # max retries on 429/503 (default: 3, 0 t
 export NEXTCLOUD_MCP_UPLOAD_ROOT=      # unset (default). If set to an absolute directory,
                                        # enables upload_file_from_path, restricted to files
                                        # inside that directory (symlinks resolved).
+
+# Only with --transport http, see "As HTTP Server"
+export NEXTCLOUD_MCP_HOST=127.0.0.1    # address to listen on (default: this machine only)
+export NEXTCLOUD_MCP_PORT=8100         # port to listen on (default: 8100)
+export NEXTCLOUD_MCP_HTTP_TOKEN=       # token that clients must send (default: none)
 ```
 
 ### Getting an App Password
@@ -167,8 +172,44 @@ claude mcp add nextcloud \
 
 ```bash
 nc-mcp-server --transport http
-# Listens on http://0.0.0.0:8100 by default
+# Listens on http://127.0.0.1:8100/mcp by default, reachable from this machine only
 ```
+
+A client on the same machine connects with:
+
+```bash
+claude mcp add --transport http nextcloud http://127.0.0.1:8100/mcp
+```
+
+Everyone who can reach the server uses it as `NEXTCLOUD_USER`. To let others connect, create a token first and keep
+it, because every client needs it:
+
+```bash
+openssl rand -hex 32   # prints a new token
+```
+
+Then start the server with it:
+
+```bash
+export NEXTCLOUD_MCP_HTTP_TOKEN=<token>
+export NEXTCLOUD_MCP_HOST=0.0.0.0
+nc-mcp-server --transport http
+```
+
+Clients connect to port 8100 and send the token with every request:
+
+```bash
+claude mcp add --transport http nextcloud http://<server>:8100/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+- **In a container** you need both settings, also when the only client is a reverse proxy in another container. With
+  the default host, nothing outside the container can connect.
+- **Behind a reverse proxy** you always need the token, because the server cannot tell the proxy's visitors from
+  local clients. You can keep the default host if both run on the same machine without containers.
+- **On networks you do not trust** use HTTPS, or others can read the token. The server itself only speaks HTTP, so
+  put a reverse proxy with HTTPS in front and give the clients its address, such as `https://mcp.example.com/mcp`.
+- Without a token, the server only starts on `127.0.0.1`, `localhost` or `::1`.
 
 ### Stdio Mode (default)
 
