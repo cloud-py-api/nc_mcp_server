@@ -95,7 +95,7 @@
 | Talk Settings | 6 | 41 |
 | Talk Admin | 5 | 61 |
 | Talk Tags | 6 | 20 |
-| Activity | 3 | 65 |
+| Activity | 3 | 75 |
 | Comments | 4 | 29 |
 | User Status | 3 | 19 |
 | Announcements | 3 | 29 |
@@ -125,7 +125,7 @@
 | Flow | 5 | 58 |
 | Pagination | — | 28 |
 | HTTP Access | — | 37 |
-| **Total** | **223** | **1864** |
+| **Total** | **223** | **1874** |
 
 The test counts are what pytest collects, recomputed with `python scripts/sync_progress.py --write`,
 which also fails when a test file is not assigned to a row.
