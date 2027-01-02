@@ -1,5 +1,6 @@
 """Integration tests for Collectives tools against a real Nextcloud instance."""
 
+import asyncio
 import contextlib
 import json
 from typing import Any
@@ -56,6 +57,15 @@ async def _teams(nc_mcp: McpTestHelper) -> list[dict[str, Any]]:
 
 async def _team_names(nc_mcp: McpTestHelper) -> list[str]:
     return [str(team.get("name")) for team in await _teams(nc_mcp)]
+
+
+async def _team_goes(nc_mcp: McpTestHelper, name: str) -> bool:
+    """Whether the team disappears: Circles finishes deleting it in the background."""
+    for _ in range(40):
+        if name not in await _team_names(nc_mcp):
+            return True
+        await asyncio.sleep(0.5)
+    return False
 
 
 async def _cleanup_collectives(nc_mcp: McpTestHelper) -> None:
@@ -351,26 +361,36 @@ class TestTrashAndRestoreCollective:
     async def test_permanent_delete_with_team(self, nc_mcp: McpTestHelper) -> None:
         coll = await _create_collective(nc_mcp, "permdel")
         try:
+            assert "team_folder" not in coll
             assert coll["name"] in await _team_names(nc_mcp)
-            team = next(t for t in await _teams(nc_mcp) if t.get("name") == coll["name"])
-            folder = await get_team_folder(nc_mcp.client, team["id"])
-            assert (folder is not None) == team_folders_expected()
-            assert coll.get("team_folder") == (folder and folder["mountPoint"])
             await nc_mcp.call("trash_collective", collective_id=coll["id"])
-            if folder is None:
-                result = await nc_mcp.call("delete_collective", collective_id=coll["id"], delete_team=True)
-                assert result.endswith("deleted permanently with its team.")
-            else:
-                # Nextcloud 35 with the Team folders app gives a new collective's team a team folder
-                with pytest.raises(ToolError, match=r"team folder .*Nothing was changed"):
-                    await nc_mcp.call("delete_collective", collective_id=coll["id"], delete_team=True)
-                assert coll["name"] in await _team_names(nc_mcp)
-                assert await get_team_folder(nc_mcp.client, team["id"]) == folder
-                result = await nc_mcp.call(
-                    "delete_collective", collective_id=coll["id"], delete_team=True, delete_team_folder=True
-                )
-                assert result.endswith(f"with its team and team folder '{folder['mountPoint']}'.")
-            assert coll["name"] not in await _team_names(nc_mcp)
+            result = await nc_mcp.call("delete_collective", collective_id=coll["id"], delete_team=True)
+            assert result.endswith("deleted permanently with its team.")
+            assert await _team_goes(nc_mcp, coll["name"])
+        finally:
+            await _destroy_collective(nc_mcp, coll["id"])
+
+    @pytest.mark.asyncio
+    async def test_permanent_delete_with_team_folder(self, nc_mcp: McpTestHelper) -> None:
+        """Collectives before 4.9 gave the team a team folder, and those collectives still have it."""
+        if not team_folders_expected():
+            pytest.skip("team folders need Nextcloud 35+ with the Team folders app")
+        coll = await _create_collective(nc_mcp, "permdelfolder")
+        try:
+            team = next(t for t in await _teams(nc_mcp) if t.get("name") == coll["name"])
+            await nc_mcp.client.ocs_post(f"apps/circles/teams/{team['id']}/folder")
+            folder = await get_team_folder(nc_mcp.client, team["id"])
+            assert folder is not None
+            await nc_mcp.call("trash_collective", collective_id=coll["id"])
+            with pytest.raises(ToolError, match=r"team folder .*Nothing was changed"):
+                await nc_mcp.call("delete_collective", collective_id=coll["id"], delete_team=True)
+            assert coll["name"] in await _team_names(nc_mcp)
+            assert await get_team_folder(nc_mcp.client, team["id"]) == folder
+            result = await nc_mcp.call(
+                "delete_collective", collective_id=coll["id"], delete_team=True, delete_team_folder=True
+            )
+            assert result.endswith(f"with its team and team folder '{folder['mountPoint']}'.")
+            assert await _team_goes(nc_mcp, coll["name"])
         finally:
             await _destroy_collective(nc_mcp, coll["id"])
 
