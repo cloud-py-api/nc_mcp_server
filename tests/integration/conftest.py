@@ -1,8 +1,10 @@
 """Integration test fixtures — require a running Nextcloud instance."""
 
+import asyncio
 import contextlib
 import functools
 import os
+import time
 from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import Any
@@ -23,6 +25,9 @@ pytestmark = pytest.mark.integration
 
 # Test data constants
 TEST_BASE_DIR = "mcp-test-suite"
+# Circles applies member additions, removals, joins and leaves, and circle deletions, in a loopback
+# request that runs after the API call has returned, so tests wait for the result to show up.
+CIRCLES_ASYNC_TIMEOUT = 20.0
 
 
 class McpTestHelper:
@@ -291,3 +296,32 @@ def team_folders_expected() -> bool:
     )
     toggle.raise_for_status()
     return str(toggle.json()["ocs"]["data"]["data"]).lower() not in ("0", "false", "no")
+
+
+def _group_folder_exists(folder_id: int) -> bool:
+    """Whether the Team folders app still has the folder, asked as the server admin who sees them all."""
+    config = get_config()
+    response = niquests.get(
+        f"{config.nextcloud_url}/index.php/apps/groupfolders/folders/{folder_id}",
+        auth=(config.user, config.password),
+        headers={"OCS-APIRequest": "true", "Accept": "application/json"},
+        timeout=10,
+    )
+    if response.status_code == 404:
+        return False
+    response.raise_for_status()
+    return True
+
+
+async def wait_for_folder_gone(folder: dict[str, Any]) -> bool:
+    """Return True once the team folder no longer exists, or False if it is still there after the timeout.
+
+    Checking a file inside would not do: the caller loses access with its membership either way.
+    """
+    deadline = time.monotonic() + CIRCLES_ASYNC_TIMEOUT
+    while True:
+        if not _group_folder_exists(folder["id"]):
+            return True
+        if time.monotonic() > deadline:
+            return False
+        await asyncio.sleep(0.5)
