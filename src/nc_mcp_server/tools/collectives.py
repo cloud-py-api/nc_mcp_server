@@ -242,8 +242,9 @@ def _register_write_tools(mcp: FastMCP) -> None:
 
         A collective is a wiki-like space where team members can create and
         edit pages together. It automatically creates a landing page, and a
-        team (circle) of the same name for its members. On Nextcloud 35+ with
-        the Team folders app, that team also gets a team folder.
+        team (circle) of the same name for its members. Collectives before 4.9
+        also gives that team a team folder, on Nextcloud 35+ with the Team
+        folders app.
 
         Args:
             name: Name of the collective (required, must be unique).
@@ -461,9 +462,10 @@ def _register_destructive_tools(mcp: FastMCP) -> None:
                 existed before the collective. With false (default) it stays as an
                 ordinary team.
             delete_team_folder: Deleting the team also deletes its team folder
-                (Nextcloud 35+ with the Team folders app, which gives new
-                collectives' teams one) and every file in it. With delete_team,
-                the tool refuses if the team has a team folder unless this is true.
+                and every file in it. A team can have one on Nextcloud 35+ with
+                the Team folders app, for example if Collectives was older than
+                4.9 when the collective was made. With delete_team, the tool
+                refuses if the team has a team folder unless this is true.
 
         Returns:
             Confirmation message.

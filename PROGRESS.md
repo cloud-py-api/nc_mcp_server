@@ -104,7 +104,7 @@
 | Shares | 8 | 86 |
 | System Tags | 6 | 22 |
 | Mail | 10 | 102 |
-| Collectives | 25 | 106 |
+| Collectives | 25 | 107 |
 | App Management | 4 | 14 |
 | Calendar | 6 | 44 |
 | Contacts | 6 | 78 |
@@ -125,7 +125,7 @@
 | Flow | 5 | 58 |
 | Pagination | — | 28 |
 | HTTP Access | — | 37 |
-| **Total** | **223** | **1880** |
+| **Total** | **223** | **1881** |
 
 The test counts are what pytest collects, recomputed with `python scripts/sync_progress.py --write`,
 which also fails when a test file is not assigned to a row.
