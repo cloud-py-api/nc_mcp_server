@@ -1,10 +1,16 @@
 """MCP server — registers all tools and manages the Nextcloud client lifecycle."""
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import Tool
 
 from .client import NextcloudClient
 from .config import Config
-from .permissions import set_permission_level
+from .permissions import (
+    PermissionLevel,
+    get_permission_level,
+    required_permission,
+    set_permission_level,
+)
 from .state import get_client, get_config, set_state
 from .tools import (
     activity,
@@ -37,6 +43,28 @@ from .tools import (
 __all__ = ["create_server", "get_client", "get_config"]
 
 
+class _Server(FastMCP):
+    async def list_tools(self) -> list[Tool]:
+        """List the tools that the permission level allows.
+
+        The others stay registered, so a client that calls one is told which level it needs.
+        """
+        level = get_permission_level()
+        allowed = {t.name for t in self._tool_manager.list_tools() if level.includes(required_permission(t.fn))}
+        return [tool for tool in await super().list_tools() if tool.name in allowed]
+
+
+def _instructions(level: PermissionLevel) -> str | None:
+    """Tell the client that there are more tools, or it would report them as impossible."""
+    higher = [other.value for other in PermissionLevel if not level.includes(other)]
+    if not higher:
+        return None
+    return (
+        f"Only the tools for permission level '{level.value}' are listed. The person who runs this server can enable "
+        f"more with NEXTCLOUD_MCP_PERMISSIONS={' or '.join(higher)}."
+    )
+
+
 def create_server(config: Config | None = None) -> FastMCP:
     """Create and configure the MCP server with all tools registered.
 
@@ -53,8 +81,9 @@ def create_server(config: Config | None = None) -> FastMCP:
     set_state(NextcloudClient(config), config)
     set_permission_level(config.permission_level)
 
-    mcp = FastMCP(
+    mcp = _Server(
         "nc-mcp-server",
+        instructions=_instructions(config.permission_level),
         stateless_http=True,
         host=config.host,
         port=config.port,
