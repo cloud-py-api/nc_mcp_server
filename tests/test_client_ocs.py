@@ -44,6 +44,58 @@ class TestOcsGet:
         assert await client.ocs_get("apps/spreed/api/v1/chat/abc123") is None
 
 
+class TestLogin:
+    """The first session logs in with the password once, and then tries to go on with the cookie alone."""
+
+    @staticmethod
+    async def _auth_after(
+        monkeypatch: pytest.MonkeyPatch, answers: list[object], is_app_password: bool = False
+    ) -> object:
+        client = NextcloudClient(
+            Config(nextcloud_url="http://nc.test", user="admin", password="secret", is_app_password=is_app_password)
+        )
+        session = MagicMock()
+        session.auth = ("admin", "secret")
+        sent_with: list[object] = []
+        prepared = iter(answers)
+
+        async def get(_url: str) -> object:
+            sent_with.append(session.auth)
+            answer = next(prepared)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        session.get = get
+        monkeypatch.setattr(client, "_build_session", lambda: session)
+        assert await client._get_session() is session
+        assert sent_with == [("admin", "secret"), None][: len(answers)]
+        return session.auth
+
+    @pytest.mark.parametrize(
+        "answers",
+        [
+            [niquests.ConnectionError("refused")],
+            [_response(503)],
+            [_response(200), niquests.ConnectionError("refused")],
+            [_response(200), _response(401)],
+        ],
+        ids=["login-no-connection", "login-refused", "cookie-no-connection", "cookie-refused"],
+    )
+    @pytest.mark.asyncio
+    async def test_failure_keeps_the_password(self, monkeypatch: pytest.MonkeyPatch, answers: list[object]) -> None:
+        """A failed login is not an error yet: the request that needed the session reports what is wrong."""
+        assert await self._auth_after(monkeypatch, answers) == ("admin", "secret")
+
+    @pytest.mark.asyncio
+    async def test_accepted_cookie_replaces_the_password(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        assert await self._auth_after(monkeypatch, [_response(200), _response(200)]) is None
+
+    @pytest.mark.asyncio
+    async def test_app_password_needs_no_login(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        assert await self._auth_after(monkeypatch, [], is_app_password=True) == ("admin", "secret")
+
+
 class TestFreshLogin:
     @pytest.mark.asyncio
     async def test_get(self, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -114,7 +114,7 @@
 | Server | — | 8 |
 | Permissions | — | 34 |
 | Errors | — | 55 |
-| Client | — | 75 |
+| Client | — | 81 |
 | Config | — | 26 |
 | State | — | 2 |
 | File Helpers | — | 36 |
@@ -125,7 +125,7 @@
 | Flow | 5 | 58 |
 | Pagination | — | 28 |
 | HTTP Access | — | 37 |
-| **Total** | **223** | **1874** |
+| **Total** | **223** | **1880** |
 
 The test counts are what pytest collects, recomputed with `python scripts/sync_progress.py --write`,
 which also fails when a test file is not assigned to a row.

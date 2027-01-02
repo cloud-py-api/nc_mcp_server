@@ -12,6 +12,7 @@ def _make_config(retry_max: int = 3) -> Config:
         user="admin",
         password="admin",
         retry_max=retry_max,
+        is_app_password=True,  # a password makes the client log in to the URL above when it opens a session
     )
 
 
