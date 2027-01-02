@@ -74,7 +74,7 @@ Every tool has a required permission level. You control what the AI is allowed t
 | `write` | Everything in `read` + upload files, send messages, create events | `NEXTCLOUD_MCP_PERMISSIONS=write` |
 | `destructive` | Everything in `write` + delete files, remove shares, empty trash | `NEXTCLOUD_MCP_PERMISSIONS=destructive` |
 
-If a tool is called without sufficient permission, it returns a clear error explaining what permission is needed — no silent failures, no accidental deletions.
+AI clients only see the tools that your level allows, which also keeps the tool list short. If a client calls another tool anyway, it gets a clear error explaining what permission is needed — no silent failures, no accidental deletions.
 
 ## Installation
 

@@ -59,6 +59,11 @@ def get_permission_level() -> PermissionLevel:
     return _current_level
 
 
+def required_permission(func: Callable[..., Any]) -> PermissionLevel:
+    """The level a tool needs, as set by require_permission; the highest one if it was not set."""
+    return getattr(func, "_required_permission", PermissionLevel.DESTRUCTIVE)
+
+
 def require_permission(level: PermissionLevel) -> Callable[[F], F]:
     """Decorator that checks permission before executing a tool.
 

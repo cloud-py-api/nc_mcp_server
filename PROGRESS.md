@@ -59,6 +59,7 @@
 - [x] update_circle_member_level explains when Circles cannot transfer ownership (SQLite or PostgreSQL before nextcloud/circles#2916) instead of passing on the database error (2026-09-26)
 - [x] Team folders (Nextcloud 35 with the Team folders app): create_circle makes one only with team_folder=true; delete_circle, leave_circle and delete_collective(delete_team) refuse to delete a team folder and its files unless delete_team_folder=true (2026-09-29)
 - [x] HTTP transport listens on 127.0.0.1 by default and needs NEXTCLOUD_MCP_HTTP_TOKEN, sent by clients as a bearer token, before other machines can connect (2027-01-01)
+- [x] Clients only see the tools that NEXTCLOUD_MCP_PERMISSIONS allows; the others still answer with the level they need (2027-01-02)
 
 ### In Progress
 
@@ -112,7 +113,7 @@
 | Search | 2 | 17 |
 | User Permissions | — | 25 |
 | Server | — | 8 |
-| Permissions | — | 34 |
+| Permissions | — | 44 |
 | Errors | — | 55 |
 | Client | — | 81 |
 | Config | — | 26 |
@@ -125,7 +126,7 @@
 | Flow | 5 | 58 |
 | Pagination | — | 28 |
 | HTTP Access | — | 37 |
-| **Total** | **223** | **1881** |
+| **Total** | **223** | **1891** |
 
 The test counts are what pytest collects, recomputed with `python scripts/sync_progress.py --write`,
 which also fails when a test file is not assigned to a row.
