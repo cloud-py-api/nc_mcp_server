@@ -242,9 +242,10 @@ def _register_write_tools(mcp: FastMCP) -> None:
 
         A collective is a wiki-like space where team members can create and
         edit pages together. It automatically creates a landing page, and a
-        team (circle) of the same name for its members. Collectives before 4.9
-        also gives that team a team folder, on Nextcloud 35+ with the Team
-        folders app.
+        team (circle) of the same name for its members. If you are an admin of
+        a team with that name, it uses that team instead, with its team folder
+        if it has one. Collectives before 4.9 also gives a new team a team
+        folder, on Nextcloud 35+ with the Team folders app.
 
         Args:
             name: Name of the collective (required, must be unique).

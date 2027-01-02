@@ -17,15 +17,12 @@ from nc_mcp_server.config import Config
 from nc_mcp_server.state import get_client, get_config, set_state
 from nc_mcp_server.tools.circles import get_team_folder
 
-from .conftest import McpTestHelper, team_folders_expected
+from .conftest import CIRCLES_ASYNC_TIMEOUT, McpTestHelper, team_folders_expected, wait_for_folder_gone
 
 pytestmark = pytest.mark.integration
 
 CIRCLE_TEST_USER = "mcp-circle-test-user"
 CIRCLE_TEST_PWD = "mcp-Circle-Test-PWD-9X!"
-# Circles applies member additions, removals, joins and leaves, and circle deletions, in a loopback
-# request that runs after the API call has returned, so tests wait for the result to show up.
-CIRCLES_ASYNC_TIMEOUT = 20.0
 
 
 @pytest.fixture(scope="session")
@@ -420,35 +417,6 @@ async def _team_folder_circle(nc_mcp: McpTestHelper, name: str) -> tuple[dict[st
     return created, created["team_folder"]
 
 
-def _group_folder_exists(folder_id: int) -> bool:
-    """Whether the Team folders app still has the folder, asked as the server admin who sees them all."""
-    config = get_config()
-    response = niquests.get(
-        f"{config.nextcloud_url}/index.php/apps/groupfolders/folders/{folder_id}",
-        auth=(config.user, config.password),
-        headers={"OCS-APIRequest": "true", "Accept": "application/json"},
-        timeout=10,
-    )
-    if response.status_code == 404:
-        return False
-    response.raise_for_status()
-    return True
-
-
-async def _wait_for_folder_gone(folder: dict[str, Any]) -> bool:
-    """Return True once the team folder no longer exists, or False if it is still there after the timeout.
-
-    Checking a file inside would not do: the caller loses access with its membership either way.
-    """
-    deadline = time.monotonic() + CIRCLES_ASYNC_TIMEOUT
-    while True:
-        if not _group_folder_exists(folder["id"]):
-            return True
-        if time.monotonic() > deadline:
-            return False
-        await asyncio.sleep(0.5)
-
-
 async def _wait_for_levels(nc_mcp: McpTestHelper, circle_id: str, expected: dict[str, int]) -> dict[str, int]:
     """Return the members' levels by user once they equal expected, or the last ones after the timeout."""
     members = await _wait_for_members(
@@ -487,7 +455,7 @@ class TestTeamFolders:
         result = json.loads(await nc_mcp.call("delete_circle", circle_id=circle["id"], delete_team_folder=True))
         assert result == {"deleted_circle_id": circle["id"], "deleted_team_folder": folder["mountPoint"]}
         assert await _wait_for_deletion(nc_mcp, circle["id"])
-        assert await _wait_for_folder_gone(folder)
+        assert await wait_for_folder_gone(folder)
 
     @pytest.mark.asyncio
     async def test_last_member_leave_keeps_the_folder_until_told(self, nc_mcp: McpTestHelper) -> None:
@@ -500,7 +468,7 @@ class TestTeamFolders:
         assert (await nc_mcp.client.dav_get(path))[0] == b"team data"
 
         await nc_mcp.call("leave_circle", circle_id=circle["id"], delete_team_folder=True)
-        assert await _wait_for_folder_gone(folder)
+        assert await wait_for_folder_gone(folder)
         assert await _wait_for_deletion(nc_mcp, circle["id"])
 
     @pytest.mark.asyncio

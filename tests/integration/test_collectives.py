@@ -10,9 +10,8 @@ import pytest
 from mcp.server.fastmcp.exceptions import ToolError
 
 from nc_mcp_server.tools import collectives
-from nc_mcp_server.tools.circles import get_team_folder
 
-from .conftest import McpTestHelper, team_folders_expected
+from .conftest import McpTestHelper, team_folders_expected, wait_for_folder_gone
 
 pytestmark = pytest.mark.integration
 
@@ -66,6 +65,13 @@ async def _team_goes(nc_mcp: McpTestHelper, name: str) -> bool:
             return True
         await asyncio.sleep(0.5)
     return False
+
+
+async def _destroy_team(nc_mcp: McpTestHelper, name: str) -> None:
+    for team in await _teams(nc_mcp):
+        if team.get("name") == name:
+            with contextlib.suppress(Exception):
+                await nc_mcp.call("delete_circle", circle_id=team["id"], delete_team_folder=True)
 
 
 async def _cleanup_collectives(nc_mcp: McpTestHelper) -> None:
@@ -372,27 +378,33 @@ class TestTrashAndRestoreCollective:
 
     @pytest.mark.asyncio
     async def test_permanent_delete_with_team_folder(self, nc_mcp: McpTestHelper) -> None:
-        """Collectives before 4.9 gave the team a team folder, and those collectives still have it."""
+        """A collective's team has a folder if the team had one before, or if Collectives was older than 4.9."""
         if not team_folders_expected():
             pytest.skip("team folders need Nextcloud 35+ with the Team folders app")
-        coll = await _create_collective(nc_mcp, "permdelfolder")
+        name = f"{UNIQUE}-permdelfolder"
+        circle = json.loads(await nc_mcp.call("create_circle", name=name, team_folder=True))
+        coll: dict[str, Any] = {}
         try:
-            team = next(t for t in await _teams(nc_mcp) if t.get("name") == coll["name"])
-            await nc_mcp.client.ocs_post(f"apps/circles/teams/{team['id']}/folder")
-            folder = await get_team_folder(nc_mcp.client, team["id"])
-            assert folder is not None
+            folder = circle["team_folder"]
+            coll = await _create_collective(nc_mcp, "permdelfolder")
+            assert coll["team_folder"] == folder["mountPoint"]
+            path = f"{folder['mountPoint']}/keep.txt"
+            await nc_mcp.client.dav_put(path, b"team data", content_type="text/plain")
             await nc_mcp.call("trash_collective", collective_id=coll["id"])
             with pytest.raises(ToolError, match=r"team folder .*Nothing was changed"):
                 await nc_mcp.call("delete_collective", collective_id=coll["id"], delete_team=True)
-            assert coll["name"] in await _team_names(nc_mcp)
-            assert await get_team_folder(nc_mcp.client, team["id"]) == folder
+            assert name in await _team_names(nc_mcp)
+            assert (await nc_mcp.client.dav_get(path))[0] == b"team data"
             result = await nc_mcp.call(
                 "delete_collective", collective_id=coll["id"], delete_team=True, delete_team_folder=True
             )
             assert result.endswith(f"with its team and team folder '{folder['mountPoint']}'.")
-            assert await _team_goes(nc_mcp, coll["name"])
+            assert await _team_goes(nc_mcp, name)
+            assert await wait_for_folder_gone(folder)
         finally:
-            await _destroy_collective(nc_mcp, coll["id"])
+            if coll:
+                await _destroy_collective(nc_mcp, coll["id"])
+            await _destroy_team(nc_mcp, name)
 
     @pytest.mark.asyncio
     async def test_permanent_delete_keeps_the_team_by_default(self, nc_mcp: McpTestHelper) -> None:
@@ -403,10 +415,7 @@ class TestTrashAndRestoreCollective:
             assert coll["name"] in await _team_names(nc_mcp)
         finally:
             await _destroy_collective(nc_mcp, coll["id"])
-            for team in await _teams(nc_mcp):
-                if team.get("name") == coll["name"]:
-                    with contextlib.suppress(Exception):
-                        await nc_mcp.call("delete_circle", circle_id=team["id"], delete_team_folder=True)
+            await _destroy_team(nc_mcp, coll["name"])
 
 
 class TestTrashAndRestorePage:
