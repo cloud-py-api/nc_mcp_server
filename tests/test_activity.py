@@ -17,7 +17,15 @@ API = "apps/activity/api/v2/activity"
 HISTOGRAM_PROBE = call(f"{API}/all/histogram", params={"days": "1"})
 ACTIVITY = {"activity_id": 7, "app": "files", "type": "file_created", "user": "alice", "object_name": "/a.txt"}
 NEXT = {"X-Activity-Last-Given": "5", "Link": '<https://cloud.example/next>; rel="next"'}
+# Activity orders by time; announcements are stored later than the time they carry, so their id is out of line
+LATE = {9: "10:01", 7: "10:02", 8: "10:03"}
 NO_ROUTE = NextcloudError("Invalid query, please check the syntax.", 404)
+
+
+def _page(entries: dict[int, str], last_given: int) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """A page of activities given as id and time, and the headers that come with it."""
+    page = [{**ACTIVITY, "activity_id": i, "datetime": f"2026-12-31T{t}:00+00:00"} for i, t in entries.items()]
+    return page, {**NEXT, "X-Activity-Last-Given": str(last_given)}
 
 
 @pytest.fixture(autouse=True)
@@ -97,6 +105,45 @@ class TestFeed:
         client.ocs_get_with_headers.return_value = (None, {"X-Activity-Last-Given": "40", "Link": "<u>; rel=next"})
         result = json.loads(await _call(mcp, "get_activity", since=50))
         assert result["pagination"] == {"count": 0, "has_more": True, "since": 40}
+
+    async def test_ascending_page_sent_newest_first(self, mcp: FastMCP, client: MagicMock) -> None:
+        """Nextcloud 35.0.4 reverses ascending pages and points back to the oldest entry."""
+        client.ocs_get_with_headers.return_value = _page({9: "10:03", 8: "10:02", 7: "10:02"}, last_given=7)
+        result = json.loads(await _call(mcp, "get_activity", sort="asc", limit=3))
+        assert [a["activity_id"] for a in result["data"]] == [7, 8, 9]
+        assert result["pagination"] == {"count": 3, "has_more": True, "since": 9}
+
+    async def test_ascending_page_goes_by_time(self, mcp: FastMCP, client: MagicMock) -> None:
+        """Going on after the highest id would skip the entries between it and the last one by time."""
+        by_id = {i: LATE[i] for i in (9, 8, 7)}
+        client.ocs_get_with_headers.return_value = _page(by_id, last_given=7)
+        result = json.loads(await _call(mcp, "get_activity", sort="asc", limit=3))
+        assert [a["activity_id"] for a in result["data"]] == [9, 7, 8]
+        assert result["pagination"]["since"] == 8
+
+    @pytest.mark.parametrize(("entries", "last_given"), [({7: "10:01"}, 12), ({7: "10:01", 8: "10:02"}, 12), (LATE, 8)])
+    async def test_ascending_page_in_order_is_left_alone(
+        self, mcp: FastMCP, client: MagicMock, entries: dict[int, str], last_given: int
+    ) -> None:
+        """Activity can drop entries after the last one shown, and its cursor counts those too."""
+        client.ocs_get_with_headers.return_value = _page(entries, last_given)
+        result = json.loads(await _call(mcp, "get_activity", sort="asc"))
+        assert [a["activity_id"] for a in result["data"]] == list(entries)
+        assert result["pagination"]["since"] == last_given
+
+    @pytest.mark.parametrize("args", [{}, {"sort": "asc", "activity_filter": "focused"}])
+    async def test_other_pages_are_left_alone(self, mcp: FastMCP, client: MagicMock, args: dict[str, str]) -> None:
+        """The focused filter joins three lists with a limit each, so a later cursor would skip entries."""
+        client.ocs_get_with_headers.return_value = _page({9: "10:03", 8: "10:02", 7: "10:01"}, last_given=7)
+        result = json.loads(await _call(mcp, "get_activity", limit=3, **args))
+        assert [a["activity_id"] for a in result["data"]] == [9, 8, 7]
+        assert result["pagination"]["since"] == 7
+
+    @pytest.mark.parametrize("sort", ["asc", "desc"])
+    async def test_empty_page_with_a_zero_cursor(self, mcp: FastMCP, client: MagicMock, sort: str) -> None:
+        client.ocs_get_with_headers.return_value = (None, {"X-Activity-Last-Given": "0"})
+        result = json.loads(await _call(mcp, "get_activity", since=1, sort=sort))
+        assert result["pagination"] == {"count": 0, "has_more": False, "since": None}
 
     async def test_search_parameters(self, mcp: FastMCP, client: MagicMock) -> None:
         await _call(

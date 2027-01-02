@@ -128,6 +128,23 @@ class TestGetActivity:
         assert ids == sorted(ids), "Ascending sort should have IDs in order"
 
     @pytest.mark.asyncio
+    async def test_ascending_pages_do_not_overlap(self, nc_mcp: McpTestHelper) -> None:
+        await _generate_activity(nc_mcp)
+        since = json.loads(await nc_mcp.call("get_activity", limit=1))["data"][0]["activity_id"]
+        for i in range(4):  # Activity groups entries of one kind, so let the kinds alternate
+            await nc_mcp.client.dav_put(f"activity-asc-{i}.txt", b"test", content_type="text/plain")
+            await nc_mcp.client.dav_delete(f"activity-asc-{i}.txt")
+        seen: list[int] = []
+        for _ in range(10):
+            page = json.loads(await nc_mcp.call("get_activity", sort="asc", limit=3, since=since))
+            seen += [a["activity_id"] for a in page["data"]]
+            if not page["pagination"]["has_more"]:
+                break
+            since = page["pagination"]["since"]
+        assert len(seen) >= 8
+        assert seen == sorted(set(seen))
+
+    @pytest.mark.asyncio
     async def test_sort_desc(self, nc_mcp: McpTestHelper) -> None:
         await _generate_activity(nc_mcp)
         result = await nc_mcp.call("get_activity", sort="desc", limit=10)

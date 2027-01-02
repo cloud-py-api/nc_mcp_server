@@ -183,7 +183,7 @@ def _register_feed(mcp: FastMCP) -> None:
             activity_filter: Activity filter id (default: "all").
             limit: Maximum number of activities to return (1-200, default: 30).
             since: Activity ID to paginate from. Use the "since" value from the
-                   previous call's pagination to fetch the next page. Default 0 = newest.
+                   previous call's pagination to fetch the next page. Default 0 = first page.
             object_type: Filter by object type (e.g., "files"). Must be used
                          together with object_id.
             object_id: Filter by object ID. Must be used together with object_type.
@@ -223,14 +223,22 @@ def _register_feed(mcp: FastMCP) -> None:
         activities = [_format_activity(a) for a in cast(list[dict[str, Any]], data or [])]
         # Activity groups related entries, so a page can be shorter than the limit with more to come; its
         # headers say whether there is a next page and where it starts
-        last_given = headers.get("X-Activity-Last-Given")
+        last_given = int(headers.get("X-Activity-Last-Given") or 0)
+        # "focused" joins three lists with a limit each, so going on after its last entry would skip some
+        if sort == "asc" and activity_filter != "focused":
+            in_order = sorted(activities, key=lambda a: (a["datetime"], a["activity_id"]))
+            if in_order != activities:
+                # Nextcloud 35.0.4 returns ascending pages newest first and names the page's oldest entry as
+                # the last one given, so the next page would repeat all but that entry
+                activities = in_order
+                last_given = activities[-1]["activity_id"]
         response: dict[str, Any] = {
             "data": activities,
             "pagination": {
                 "count": len(activities),
                 "has_more": _has_next_page(headers.get("Link")),
                 # Activity may drop entries it cannot show, so even an empty page can have a next one
-                "since": int(last_given) if last_given else None,
+                "since": last_given or None,
             },
         }
         return json.dumps(response, default=str)
